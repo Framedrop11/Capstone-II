@@ -64,9 +64,8 @@ if (-not (Test-Path $envFile)) {
   @(
     'CARELENS_ENVIRONMENT=local'
     'AUTH_PROVIDER=mock'
-    'FRONTEND_PUBLIC_URL=http://host.docker.internal:18182'
-    'FRONTEND_HOST_PORT=18182'
-    'ML_HOST_PORT=18000'
+    'FRONTEND_PUBLIC_URL=http://host.docker.internal:28182'
+    'FRONTEND_HOST_PORT=28182'
     'MONGO_ROOT_USERNAME=carelens_ci'
     "MONGO_ROOT_PASSWORD=$(& $newDemoSecret)"
     "MONGO_REPLICA_KEY=$(& $newDemoSecret)"
@@ -76,29 +75,38 @@ if (-not (Test-Path $envFile)) {
     "GRAFANA_PASSWORD=$(& $newDemoSecret)"
   ) | Set-Content -Path $envFile -Encoding ascii
 }
+$envLines = @(Get-Content -Path $envFile)
+$demoSettings = @{
+  FRONTEND_PUBLIC_URL = 'http://host.docker.internal:28182'
+  FRONTEND_HOST_PORT = '28182'
+}
+foreach ($key in $demoSettings.Keys) {
+  $settingLine = "$key=$($demoSettings[$key])"
+  $found = $false
+  $envLines = @($envLines | ForEach-Object {
+    if ($_ -match "^$key=") { $found = $true; $settingLine } else { $_ }
+  })
+  if (-not $found) { $envLines += $settingLine }
+}
+$envLines | Set-Content -Path $envFile -Encoding ascii
 
 $overrideFile = Join-Path $env:TEMP 'carelens-jenkins-compose.override.yml'
 @'
 services:
   mongo:
-    ports: !override
-      - "127.0.0.1:27118:27017"
+    ports: !override []
   mailpit:
-    ports: !override
-      - "127.0.0.1:11025:1025"
-      - "127.0.0.1:18025:8025"
+    ports: !override []
   ml-service:
-    ports: !override
-      - "127.0.0.1:18000:8000"
+    ports: !override []
   core-api:
-    ports: !override
-      - "127.0.0.1:13000:3000"
+    ports: !override []
   frontend:
     ports: !override
-      - "127.0.0.1:18182:8080"
+      - "127.0.0.1:28182:8080"
   selenium-chrome:
     ports: !override
-      - "127.0.0.1:14444:4444"
+      - "127.0.0.1:24444:4444"
 '@ | Set-Content -Path $overrideFile -Encoding ascii
 
 $projectSuffix = ($env:JOB_NAME -replace '[^a-zA-Z0-9_-]', '-').ToLowerInvariant()
@@ -131,15 +139,15 @@ function Wait-ForUrl {
 
 try {
   Invoke-Compose up --build --detach frontend worker selenium-chrome
-  Wait-ForUrl 'http://localhost:18182/healthz' 'CareLens frontend'
-  Wait-ForUrl 'http://localhost:14444/status' 'Chrome Selenium'
-  $env:CARELENS_E2E_BASE_URL = 'http://host.docker.internal:18182'
-  $env:SELENIUM_CHROME_URL = 'http://localhost:14444'
+  Wait-ForUrl 'http://localhost:28182/healthz' 'CareLens frontend'
+  Wait-ForUrl 'http://localhost:24444/status' 'Chrome Selenium'
+  $env:CARELENS_E2E_BASE_URL = 'http://host.docker.internal:28182'
+  $env:SELENIUM_CHROME_URL = 'http://localhost:24444'
   $env:CARELENS_E2E_RUNS = 'chrome-desktop'
   $env:CARELENS_E2E_PUBLIC_ONLY = 'true'
   npm run fe:e2e
   if ($LASTEXITCODE -ne 0) { throw "Selenium smoke failed with exit code $LASTEXITCODE" }
-  Write-Host 'Local CareLens demo is available at http://localhost:18182'
+  Write-Host 'Local CareLens demo is available at http://localhost:28182'
 } finally {
   try { Invoke-Compose stop selenium-chrome } catch { Write-Warning $_ }
 }
