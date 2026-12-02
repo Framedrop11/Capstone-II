@@ -49,14 +49,16 @@ pipeline {
 $ErrorActionPreference = 'Stop'
 Set-Location $env:WORKSPACE
 
-# Jenkins checks out on Windows; this script is bind-mounted into Linux MongoDB.
-$mongoEntrypoint = Join-Path $env:WORKSPACE 'infra/docker/mongo-entrypoint.sh'
-$mongoScriptText = [System.IO.File]::ReadAllText($mongoEntrypoint)
-[System.IO.File]::WriteAllText(
-  $mongoEntrypoint,
-  ($mongoScriptText -replace "`r`n?", "`n"),
-  [System.Text.UTF8Encoding]::new($false)
-)
+# Jenkins checks out on Windows; these shell scripts run inside Linux containers.
+foreach ($relativePath in @('infra/docker/mongo-entrypoint.sh', 'frontend/docker/10-runtime-config.sh')) {
+  $linuxScript = Join-Path $env:WORKSPACE $relativePath
+  $scriptText = [System.IO.File]::ReadAllText($linuxScript)
+  [System.IO.File]::WriteAllText(
+    $linuxScript,
+    ($scriptText -replace "`r`n?", "`n"),
+    [System.Text.UTF8Encoding]::new($false)
+  )
+}
 
 $envFile = Join-Path $env:WORKSPACE '.env.jenkins'
 if (-not (Test-Path $envFile)) {
@@ -134,6 +136,9 @@ function Wait-ForUrl {
       }
     } catch { Start-Sleep -Seconds 5 }
   }
+  Write-Warning "$Label did not become ready; current Compose status and frontend logs follow."
+  Invoke-Compose ps
+  Invoke-Compose logs --no-color --tail 80 frontend
   throw "Timed out waiting for $Label at $Url"
 }
 
