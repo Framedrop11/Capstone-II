@@ -1,0 +1,23 @@
+services:
+  mongo:
+    ports: !override []
+
+  mailpit:
+    ports: !override []
+
+  ml-service:
+    ports: !override []
+
+  core-api:
+    ports: !override []
+
+  frontend:
+    ports: !override
+      - "127.0.0.1:28182:8080"
+
+  selenium-chrome:
+    ports: !override
+      - "127.0.0.1:24444:4444"
+      - "127.0.0.1:27900:7900"
+    environment:
+      SE_VNC_NO_PASSWORD: "true"

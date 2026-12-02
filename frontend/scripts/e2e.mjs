@@ -11,6 +11,7 @@ const baseUrl = (
   process.env['CARELENS_E2E_BASE_URL'] ?? 'http://host.docker.internal:18082'
 ).replace(/\/$/, '');
 const publicOnly = process.env['CARELENS_E2E_PUBLIC_ONLY'] === 'true';
+const presentationFlow = process.env['CARELENS_E2E_PRESENTATION_FLOW'] === 'true';
 const fullMatrix = [
   {
     browser: 'chrome',
@@ -51,13 +52,13 @@ function createDriver(config) {
     options.addArguments(
       '--no-sandbox',
       '--disable-dev-shm-usage',
-      '--headless=new',
       '--disable-gpu',
       '--disable-extensions',
       '--disable-background-networking',
       '--disable-default-apps',
       '--disable-sync',
     );
+    if (process.env['CARELENS_E2E_HEADLESS'] !== 'false') options.addArguments('--headless=new');
     options.set('goog:loggingPrefs', { browser: 'ALL', performance: 'ALL' });
   } else {
     options.addArguments('-headless');
@@ -377,9 +378,63 @@ async function runPublicSmoke(config) {
   }
 }
 
+async function signOutToPublicPage(driver) {
+  await driver.findElement(By.xpath("//button[normalize-space()='Sign out']")).click();
+  await driver.wait(until.urlIs(`${baseUrl}/`), 15_000);
+}
+
+async function runPresentationFlow(config) {
+  const driver = await createDriver(config);
+  try {
+    await driver.manage().setTimeouts({ pageLoad: 60_000, script: 30_000 });
+    await driver.manage().window().setRect({ width: config.width, height: config.height });
+
+    currentStep = 'patient mock sign-in';
+    await signIn(driver, 'patient');
+    await driver.wait(until.elementLocated(By.css('.patient-page')), 15_000);
+
+    currentStep = 'patient check-up and screening score';
+    await completeCheckup(driver);
+    currentStep = 'patient shares report with seeded doctor';
+    await shareWithDoctor(driver);
+
+    currentStep = 'doctor mock sign-in';
+    await signOutToPublicPage(driver);
+    await signIn(driver, 'doctor');
+    await driver.wait(until.elementLocated(By.css('.cl-doctor')), 15_000);
+    currentStep = 'doctor opens shared report and records outcome';
+    await openDoctorReport(driver);
+
+    currentStep = 'patient revokes report access';
+    await signOutToPublicPage(driver);
+    await signIn(driver, 'patient');
+    await driver.wait(until.elementLocated(By.css('.patient-page')), 15_000);
+    await revokeShare(driver);
+
+    currentStep = 'doctor sees revoked access';
+    await signOutToPublicPage(driver);
+    await signIn(driver, 'doctor');
+    await driver.wait(
+      until.elementLocated(By.xpath("//*[contains(., 'A patient ended access to a shared report.') ]")),
+      20_000,
+    );
+
+    currentStep = 'administrator mock sign-in';
+    await signOutToPublicPage(driver);
+    await signIn(driver, 'admin');
+    await driver.wait(until.elementLocated(By.css('.cl-admin')), 15_000);
+
+    process.stdout.write(
+      `PASS ${config.browser}: patient check-up/score/share, doctor report/outcome, patient revoke, doctor revocation notice, administrator profile\n`,
+    );
+  } finally {
+    await driver.quit();
+  }
+}
 for (const config of matrix) {
   try {
-    if (publicOnly) await runPublicSmoke(config);
+    if (presentationFlow) await runPresentationFlow(config);
+    else if (publicOnly) await runPublicSmoke(config);
     else await runFullJourney(config);
   } catch (error) {
     failures.push(`${config.browser} ${config.width}x${config.height}: ${error.stack ?? error}`);

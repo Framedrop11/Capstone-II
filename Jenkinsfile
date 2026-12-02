@@ -109,6 +109,9 @@ services:
   selenium-chrome:
     ports: !override
       - "127.0.0.1:24444:4444"
+      - "127.0.0.1:27900:7900"
+    environment:
+      SE_VNC_NO_PASSWORD: "true"
 '@ | Set-Content -Path $overrideFile -Encoding ascii
 
 $projectSuffix = ($env:JOB_NAME -replace '[^a-zA-Z0-9_-]', '-').ToLowerInvariant()
@@ -142,19 +145,36 @@ function Wait-ForUrl {
   throw "Timed out waiting for $Label at $Url"
 }
 
+$demoPassed = $false
 try {
   Invoke-Compose up --build --detach frontend worker selenium-chrome
   Wait-ForUrl 'http://localhost:28182/healthz' 'CareLens frontend'
   Wait-ForUrl 'http://localhost:24444/status' 'Chrome Selenium'
+  Wait-ForUrl 'http://localhost:27900/' 'Chrome live view'
+  $chromeViewUrl = 'http://localhost:27900/?autoconnect=1&resize=scale'
+  Write-Host "LIVE CHROME VIEW: $chromeViewUrl"
+  if ((Get-Process -Id $PID).SessionId -gt 0) {
+    Start-Process $chromeViewUrl
+  } else {
+    Write-Host 'Jenkins is running as a Windows service; open the live-view URL in desktop Chrome to watch.'
+  }
+  Write-Host 'Seeding synthetic patient, doctor, and administrator demo accounts...'
+  Invoke-Compose exec --no-TTY core-api node scripts/seed-local.mjs
   $env:CARELENS_E2E_BASE_URL = 'http://host.docker.internal:28182'
   $env:SELENIUM_CHROME_URL = 'http://localhost:24444'
   $env:CARELENS_E2E_RUNS = 'chrome-desktop'
-  $env:CARELENS_E2E_PUBLIC_ONLY = 'true'
+  $env:CARELENS_E2E_HEADLESS = 'false'
+  $env:CARELENS_E2E_PRESENTATION_FLOW = 'true'
   npm run fe:e2e
   if ($LASTEXITCODE -ne 0) { throw "Selenium smoke failed with exit code $LASTEXITCODE" }
+  $demoPassed = $true
   Write-Host 'Local CareLens demo is available at http://localhost:28182'
 } finally {
-  try { Invoke-Compose stop selenium-chrome } catch { Write-Warning $_ }
+  if (-not $demoPassed) {
+    try { Invoke-Compose stop selenium-chrome } catch { Write-Warning $_ }
+  } else {
+    Write-Host 'Chrome live view remains available at http://localhost:27900/?autoconnect=1&resize=scale'
+  }
 }
 '''
           bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File jenkins-selenium.ps1'
