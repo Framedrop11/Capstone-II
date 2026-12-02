@@ -102,7 +102,11 @@ services:
 '@ | Set-Content -Path $overrideFile -Encoding ascii
 
 $composeArgs = @(
-  '-p', 'carelens-jenkins-ci',
+  '-p', ('carelens-jenkins-' + [Convert]::ToHexString(
+    [System.Security.Cryptography.SHA256]::HashData(
+      [System.Text.Encoding]::UTF8.GetBytes($env:WORKSPACE)
+    )
+  ).Substring(0, 8).ToLowerInvariant()),
   '--env-file', '.env.jenkins',
   '-f', 'infra/docker/docker-compose.yml',
   '-f', $overrideFile,
