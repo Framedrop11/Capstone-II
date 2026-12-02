@@ -363,7 +363,7 @@ async function runPublicSmoke(config) {
     await driver.manage().window().setRect({ width: config.width, height: config.height });
     await driver.get(baseUrl);
     await driver.wait(
-      until.elementLocated(By.xpath("//button[normalize-space()='Sign in with Google']")),
+      until.elementLocated(By.css('.cl-google-button')),
       15_000,
     );
     await assertAxe(driver, 'public landing');
