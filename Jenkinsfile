@@ -50,7 +50,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $env:WORKSPACE
 
 # Jenkins checks out on Windows; this script is bind-mounted into Linux MongoDB.
-$mongoEntrypoint = Join-Path $env:WORKSPACE 'infra\docker\mongo-entrypoint.sh'
+$mongoEntrypoint = Join-Path $env:WORKSPACE 'infra/docker/mongo-entrypoint.sh'
 $mongoScriptText = [System.IO.File]::ReadAllText($mongoEntrypoint)
 [System.IO.File]::WriteAllText(
   $mongoEntrypoint,
